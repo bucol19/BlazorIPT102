@@ -1,0 +1,116 @@
+@page "/staff"
+@rendermode InteractiveServer
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using Domain.Queries
+@using Domain.Commands
+@inject IGetAllStaff GetAllStaff
+@inject IDeleteCommand DeleteCommand
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+
+<PageTitle>Staff</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="mb-0">Staff List</h1>
+    <a href="/staff/add" class="btn btn-primary">+ Add Staff</a>
+</div>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+<div class="row mb-3">
+    <div class="col-md-4">
+        <input class="form-control" placeholder="Search by name, contact, address, or position..."
+               @bind="searchText" @bind:event="oninput" />
+    </div>
+</div>
+
+@if (staffList == null)
+{
+    <p><em>Loading...</em></p>
+}
+else if (!staffList.Any())
+{
+    <p>No staff records found. <a href="/staff/add">Add your first staff member.</a></p>
+}
+else
+{
+    <table class="table table-striped table-hover">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Contact Number</th>
+                <th>Address</th>
+                <th>Position</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var staff in FilteredStaff)
+            {
+                <tr>
+                    <td>@staff.StaffId</td>
+                    <td>@staff.StaffName</td>
+                    <td>@staff.ContactNumber</td>
+                    <td>@staff.Address</td>
+                    <td>@staff.Position</td>
+                    <td>
+                        <a href="/staff/edit/@staff.StaffId" class="btn btn-sm btn-warning me-1">Edit</a>
+                        <button class="btn btn-sm btn-danger" @onclick="() => DeleteStaffAsync(staff)">Delete</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<Domain.Models.Staff>? staffList;
+    private string searchText = string.Empty;
+    private string errorMessage = string.Empty;
+
+    private IEnumerable<Domain.Models.Staff> FilteredStaff => staffList == null ? [] :
+        string.IsNullOrWhiteSpace(searchText) ? staffList :
+        staffList.Where(s =>
+            s.StaffName.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
+            s.ContactNumber.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
+            s.Address.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
+            s.Position.Contains(searchText, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync() => await LoadStaff();
+
+    private async Task LoadStaff()
+    {
+        try
+        {
+            var result = await GetAllStaff.ExecuteAsync();
+            staffList = result?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to load staff: {ex.Message}";
+            staffList = [];
+        }
+    }
+
+    private async Task DeleteStaffAsync(Domain.Models.Staff staff)
+    {
+        var confirmed = await JS.InvokeAsync<bool>("confirm", $"Are you sure you want to delete \"{staff.StaffName}\"?");
+        if (!confirmed) return;
+
+        try
+        {
+            await DeleteCommand.ExecuteAsync(staff);
+            await LoadStaff();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+}
